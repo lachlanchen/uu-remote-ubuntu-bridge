@@ -22,17 +22,33 @@ session="$HOME/.local/share/uu-remote-stock/4.51.0.7252"
 "$session/online-service" status
 ```
 
-The unit starts with the graphical session. If you already run the full bridge, account for its autostart and watchdog when choosing which client to use. This example has its own prefix, unit and clipboard relay. It uses the stock NetEase binaries and the existing controller-to-X11 clipboard helper.
+The unit starts with the graphical session. If you already run the full bridge, account for its autostart and watchdog when choosing which client to use. The main unit starts a companion input service that forwards UU keyboard and mouse events to the current X11 desktop. The companion checks the server hash before attaching the existing input bridge and checks for a replacement server after a Wine process restart. It uses the stock NetEase binaries and the existing controller-to-X11 clipboard helper.
+
+## Add input to an existing installation of this example
+
+Run these commands from the updated repository root. The input service can attach to a running 4.51 session.
+
+```bash
+session="$HOME/.local/share/uu-remote-stock/4.51.0.7252"
+unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+scripts/build-compat.sh
+install -m 700 build/compat/{uu-x11-input,uu-input-broker.exe,uu-input-bridge.dll,uu-injector.exe} "$session/prefix/compat/"
+install -m 700 examples/stock-session-4.51/input-session "$session/"
+install -m 600 examples/stock-session-4.51/*.service "$unit_dir/"
+systemctl --user daemon-reload
+systemctl --user start uu-remote-stock-451-input.service
+```
 
 ## Validation scope
 
-On the original host the client reported 4.51.0.7252, a running service, an authenticated account and a connected network. After the service process was terminated, systemd restarted it and UU recovered the saved login and connection. Local clipboard probes covered Ubuntu-to-Wine Unicode transfer and the controller-to-X11 relay with a fixture. Verification with a second physical device is still outstanding for desktop capture, keyboard, mouse and bidirectional clipboard. The private VNC relay and version-specific input and clipboard patches used by the full bridge are outside this example.
+On the original host the client reported 4.51.0.7252, a running service, an authenticated account and a connected network. After the service process was terminated, systemd restarted it and UU recovered the saved login and connection. Local clipboard probes covered Ubuntu-to-Wine Unicode transfer and the controller-to-X11 relay with a fixture. A remote user could see the Ubuntu desktop but could only watch until the input companion started. The user then confirmed both keyboard and mouse control on the same connection. Cross-device bidirectional clipboard remains to be verified. The private VNC relay and on-disk input and clipboard patches used by the full bridge are outside this example.
 
 ## Removal
 
 ```bash
 systemctl --user disable --now uu-remote-stock-451.service
-rm -- "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/uu-remote-stock-451.service"
+unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+rm -- "$unit_dir/uu-remote-stock-451.service" "$unit_dir/uu-remote-stock-451-input.service"
 systemctl --user daemon-reload
 ```
 

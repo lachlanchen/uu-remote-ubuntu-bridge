@@ -1,6 +1,7 @@
 [Unit]
 Description=UU Remote 4.51 for the Ubuntu graphical session
 PartOf=graphical-session.target
+Wants=uu-remote-stock-451-input.service
 After=graphical-session-pre.target
 StartLimitIntervalSec=0
 

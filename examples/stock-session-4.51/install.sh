@@ -15,8 +15,8 @@ export WINEPREFIX="$root/prefix" WINEDEBUG=-all
 export WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree,mshtml=;winedbg.exe=d'
 export XDG_CONFIG_HOME="$root/config" XDG_DATA_HOME="$root/data" XDG_CACHE_HOME="$root/cache"
 wine=/opt/wine-stable/bin/wine
-if [[ -e "$unit_dir/$unit" ]]; then
-    echo "The stock session unit already exists at $unit_dir/$unit" >&2
+if [[ -e "$unit_dir/$unit" || -e "$unit_dir/uu-remote-stock-451-input.service" ]]; then
+    echo "A stock session unit already exists in $unit_dir" >&2
     exit 1
 fi
 work="$(mktemp -d)"
@@ -53,9 +53,11 @@ for file in GameViewer.exe bin/uuyc-cli.exe bin/GameViewerServer.exe; do
     test -s "$app/$file"
 done
 mkdir -p "$WINEPREFIX/compat" "$unit_dir"
-for helper in winlogon.exe winlogon.exe.so uu-service-control.exe uu-x11-clipboard uu-wine-clipboard-bridge.exe; do
+for helper in winlogon.exe winlogon.exe.so uu-service-control.exe \
+              uu-x11-clipboard uu-wine-clipboard-bridge.exe \
+              uu-x11-input uu-input-broker.exe uu-input-bridge.dll uu-injector.exe; do
     install -m 700 "$work/compat/$helper" "$WINEPREFIX/compat/$helper"
 done
-install -m 700 "$here/online-service" "$here/clipboard" "$here/open" "$root/"
-install -m 600 "$here/$unit" "$unit_dir/$unit"
+install -m 700 "$here/online-service" "$here/clipboard" "$here/input-session" "$here/open" "$root/"
+install -m 600 "$here/$unit" "$here/uu-remote-stock-451-input.service" "$unit_dir/"
 printf 'Session installed. Run systemctl --user daemon-reload, then systemctl --user enable --now %s\n' "$unit"
