@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+compat="$WINEPREFIX/compat"
+work="$(mktemp -d "${XDG_RUNTIME_DIR:?}/uu451-clipboard.XXXXXX")"
+UURB_X11_CLIPBOARD_TOKEN="$(openssl rand -hex 32)"
+export UURB_X11_CLIPBOARD_TOKEN
+"$compat/uu-x11-clipboard" --ready-file "$work/port" &
+native_pid=$!
+cleanup() {
+    kill "$native_pid" ${wine_pid:+"$wine_pid"} 2>/dev/null || true
+    wait || true
+    rm -f -- "$work/port"
+    rmdir -- "$work" || true
+}
+trap cleanup EXIT
+for i in {1..50}; do
+    if [[ -s "$work/port" ]]; then break; fi
+    kill -0 "$native_pid"
+    sleep 0.1
+done
+read -r UURB_X11_CLIPBOARD_PORT < "$work/port"
+export UURB_X11_CLIPBOARD_PORT
+/opt/wine-stable/bin/wine "$compat/uu-wine-clipboard-bridge.exe" &
+wine_pid=$!
+wait -n "$native_pid" "$wine_pid"
