@@ -1,0 +1,64 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+root="$(cd -- "$(dirname -- "$0")" && pwd -P)"
+export WINEPREFIX="$root/prefix" WINEDEBUG=-all WINELOADER=/opt/wine-stable/bin/wine
+export PATH="/opt/wine-stable/bin:/usr/bin:/bin"
+export XDG_CONFIG_HOME="$root/config" XDG_DATA_HOME="$root/data" XDG_CACHE_HOME="$root/cache"
+export WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree,mshtml=;winedbg.exe=d'
+unset LD_LIBRARY_PATH LD_PRELOAD
+app="$WINEPREFIX/drive_c/Program Files/Netease/GameViewer"
+wine="$WINELOADER"
+if [[ ${1:-} == status ]]; then
+    exec "$wine" "$app/bin/uuyc-cli.exe" status
+fi
+if [[ ${1:-} == open ]]; then
+    exec "$wine" start /unix "$app/GameViewer.exe"
+fi
+# Only the active graphical session can supply the physical X display.
+timeout 5 xdpyinfo >/dev/null
+"$WINEPREFIX/compat/winlogon.exe" &
+session_pid=$!
+ready=false
+for attempt in {1..25}; do
+    kill -0 "$session_pid" || exit 1
+    if timeout -k 2 5 "$wine" "$WINEPREFIX/compat/uu-service-control.exe" GameViewerService 133 >/dev/null 2>&1; then
+        ready=true
+        break
+    fi
+    sleep 1
+done
+"$ready" || { echo 'UU Windows service startup timed out'; exit 1; }
+"$wine" start /unix "$app/GameViewer.exe"
+"$root/clipboard" &
+clipboard_pid=$!
+failures=0
+phase=''
+while true; do
+    kill -0 "$session_pid" || exit 1
+    if ! kill -0 "$clipboard_pid" 2>/dev/null; then
+        wait "$clipboard_pid" || true
+        "$root/clipboard" &
+        clipboard_pid=$!
+    fi
+    status="$(timeout -k 2 12 "$wine" "$app/bin/uuyc-cli.exe" status 2>/dev/null | tr -d '\r' || true)"
+    if grep -qx 'networkStatus: connected' <<< "$status" && grep -qx 'serviceStatus: running' <<< "$status"; then
+        if grep -qx 'isLoggedIn: true' <<< "$status"; then state=online; else state=awaiting-login; fi
+        failures=0
+    elif grep -qx 'serviceStatus: running' <<< "$status" && ! curl --silent --output /dev/null --connect-timeout 4 --max-time 8 https://uuyc.163.com/; then
+        state=waiting-for-network
+        failures=0
+    else
+        state=reconnecting
+        (( ++failures ))
+        if (( failures >= 4 )); then
+            echo 'UU service unavailable or persistently offline; restarting'
+            exit 1
+        fi
+    fi
+    if [[ "$state" != "$phase" ]]; then
+        echo "UU 4.51: $state"
+        phase="$state"
+    fi
+    sleep 30
+done

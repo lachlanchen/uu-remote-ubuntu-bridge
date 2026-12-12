@@ -1,0 +1,18 @@
+[Unit]
+Description=UU Remote 4.51 for the Ubuntu graphical session
+PartOf=graphical-session.target
+Wants=uu-remote-stock-451-input.service
+After=graphical-session-pre.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=%h/.local/share/uu-remote-stock/4.51.0.7252/online-service
+ExecStop=-/usr/bin/env -u LD_LIBRARY_PATH -u LD_PRELOAD WINEPREFIX=%h/.local/share/uu-remote-stock/4.51.0.7252/prefix /opt/wine-stable/bin/wineserver -k
+Restart=always
+RestartSec=12
+TimeoutStopSec=20
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

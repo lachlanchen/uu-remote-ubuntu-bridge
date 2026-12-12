@@ -1,0 +1,13 @@
+[Unit]
+Description=Route UU 4.51 keyboard and mouse to the local X11 desktop
+PartOf=uu-remote-stock-451.service
+BindsTo=uu-remote-stock-451.service
+After=uu-remote-stock-451.service
+
+[Service]
+Type=exec
+ExecStart=%h/.local/share/uu-remote-stock/4.51.0.7252/input-session
+Restart=on-failure
+RestartPreventExitStatus=78
+RestartSec=5
+UMask=0077

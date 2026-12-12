@@ -1,0 +1,51 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+unset LD_LIBRARY_PATH LD_PRELOAD
+root="$(cd -- "$(dirname -- "$0")" && pwd -P)"
+export WINEPREFIX="$root/prefix" WINEDEBUG=-all
+bin=/opt/wine-stable/bin
+compat="$WINEPREFIX/compat"
+server="$WINEPREFIX/drive_c/Program Files/Netease/GameViewer/bin/GameViewerServer.exe"
+expected=4f722dcfb5aef06679d17ed20075fbc6189d1b9e38dbe6d71d14e02f4d49c57c
+server_win='C:\Program Files\Netease\GameViewer\bin\GameViewerServer.exe'
+dll_win="$("$bin/winepath" -w "$compat/uu-input-bridge.dll")"
+work="$(mktemp -d "${XDG_RUNTIME_DIR:?}/uu451-input.XXXXXX")"
+cleanup() {
+    if [[ -n ${broker_pid:-} ]]; then kill "$broker_pid" 2>/dev/null || true; fi
+    if [[ -n ${native_pid:-} ]]; then kill "$native_pid" 2>/dev/null || true; fi
+    rm -f -- "$work/port"
+    rmdir -- "$work" || true
+}
+trap cleanup EXIT
+UURB_X11_INPUT_TOKEN="$(openssl rand -hex 32)"
+export UURB_X11_INPUT_TOKEN
+"$compat/uu-x11-input" --ready-file "$work/port" --min-hold-ms 0 &
+native_pid=$!
+for i in {1..50}; do
+    [[ -s "$work/port" ]] && break
+    kill -0 "$native_pid"
+    sleep .1
+done
+read -r UURB_X11_INPUT_PORT < "$work/port"
+export UURB_X11_INPUT_PORT
+"$bin/wine" "$compat/uu-input-broker.exe" &
+broker_pid=$!
+# A vendor health restart can replace only the server process. Check its exact
+# file mapping and renew the existing compatibility hook for each new instance.
+while kill -0 "$broker_pid" && kill -0 "$native_pid"; do
+    # Linux comm is truncated. Check the mapping in this prefix as well.
+    for pid in $(pgrep -u "$UID" -x GameViewerServe || true); do
+        maps="/proc/$pid/maps"
+        grep -F " $server" "$maps" >/dev/null 2>&1 || continue
+        if ! grep -Fq "$compat/uu-input-bridge.dll" "$maps" 2>/dev/null; then
+            printf '%s  %s\n' "$expected" "$server" | sha256sum -c --status || {
+                echo 'Review the changed UU executable before loading the input bridge.' >&2
+                exit 78
+            }
+            timeout -k 2 18 "$bin/wine" "$compat/uu-injector.exe" "$dll_win" "$server_win"
+        fi
+    done
+    sleep 5
+done
+exit 1
